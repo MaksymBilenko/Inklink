@@ -1,10 +1,8 @@
 # Install Inklink on MikroTik RouterOS
 
-This guide uses a single-platform image archive. Download it on a workstation, then upload it over SFTP. The router needs neither a registry password nor a change to its global container registry. The archive method was tested on RouterOS 7.25.1 ARM64 with an Epson L3250.
+RouterOS can download Inklink directly from GitHub Container Registry (GHCR). Run the commands below in the **RouterOS terminal**. You don't need Docker, a separate computer to download the image, or a GitHub login.
 
 ## 1. Check the router
-
-Run in the RouterOS terminal:
 
 ```routeros
 /system/resource/print
@@ -14,7 +12,7 @@ Run in the RouterOS terminal:
 /interface/bridge/print
 ```
 
-You need RouterOS v7 with the matching `container` package installed and enabled, container mode allowed, and a mounted disk with space for the archive and extracted files. Prefer external storage. If not configured, follow the [MikroTik container prerequisites](https://manual.mikrotik.com/docs/containers/) first. Enabling container mode may require physical confirmation and a reboot.
+You need RouterOS v7 with the matching `container` package enabled, container mode allowed, and enough free RAM and disk space to download and extract the image. Prefer external storage. RouterOS selects the matching image for ARM64, ARMv7 or x86-64/CHR. Check the [MikroTik container prerequisites](https://manual.mikrotik.com/docs/containers/) if needed. Enabling container mode may require physical confirmation and a reboot.
 
 Replace these **example** values throughout the guide:
 
@@ -27,35 +25,9 @@ Replace these **example** values throughout the guide:
 | Disk | `usb1` | Mounted RouterOS storage |
 | Optional printer | `192.168.1.40` | Use a DHCP reservation if setting a fixed address |
 
-## 2. Get the image on your workstation
+## 2. Connect the container to the LAN
 
-Choose `linux/arm64` for ARM64, `linux/arm/v7` for a supported 32-bit ARMv7 device, or `linux/amd64` for x86-64/CHR. Check your CPU before choosing ARMv7. Do not copy a workstation's native image to a different architecture.
-
-```sh
-IMAGE=ghcr.io/maksymbilenko/inklink:latest
-PLATFORM=linux/arm64
-podman pull --platform "$PLATFORM" "$IMAGE"
-podman save --format docker-archive -o inklink.tar "$IMAGE"
-```
-
-If the package is private, [sign in on the workstation](../README.md#container-publishing) before pulling. Alternatively, build from the repository with Docker Buildx; this writes a single-platform Docker archive directly:
-
-```sh
-docker buildx build --platform linux/arm64 -t inklink:local \
-  --output type=docker,dest=inklink.tar .
-```
-
-Upload `inklink.tar` to `usb1` using WinBox **Files** or SFTP. Use your own SSH username and router address:
-
-```text
-$ sftp admin@192.168.1.1
-sftp> put inklink.tar /usb1/inklink.tar
-sftp> bye
-```
-
-## 3. Connect the container to the LAN
-
-Use RouterOS commands from here on. For a new installation on a simple untagged LAN:
+For a new installation on a simple untagged LAN:
 
 ```routeros
 /interface/veth/add name=veth-inklink address=192.168.1.50/24 gateway=192.168.1.1
@@ -64,16 +36,31 @@ Use RouterOS commands from here on. For a new installation on a simple untagged 
 
 On a VLAN-filtering bridge, configure the port for the trusted client VLAN according to your network design. A NAT-only container subnet or TCP port forwarding alone will not carry Bonjour multicast. If reusing an existing container interface, **skip both commands** and stop the old container before starting Inklink. Never run two containers on the same virtual interface at once.
 
-## 4. Import and start
+## 3. Pull Inklink directly from GHCR
 
-Use a new, empty root directory. Inklink normally selects its single private IPv4 interface automatically.
+Check your [container registry settings](https://manual.mikrotik.com/docs/cli-reference/container/config/) first:
 
 ```routeros
-/container/add name=inklink file=usb1/inklink.tar interface=veth-inklink root-dir=usb1/inklink start-on-boot=yes logging=yes
+/container/config/print
+```
+
+**These settings are router-wide.** Note the existing `registry-url` and `tmpdir` so you can restore them after the pull. Don't switch registries with another registry's credentials configured. The public Inklink image needs no username or password. Avoid updating other containers while GHCR is selected.
+
+Set the registry and temporary extraction directory, then add Inklink with a new, empty root directory. If `tmpdir` already points to suitable external storage, omit that option.
+
+```routeros
+/container/config/set registry-url=https://ghcr.io tmpdir=usb1/pull
+/container/add name=inklink remote-image=maksymbilenko/inklink:latest interface=veth-inklink root-dir=usb1/inklink start-on-boot=yes logging=yes
 /container/print where name="inklink"
 ```
 
-Wait for extraction to finish and the container to show `S` (stopped), not `E` (extracting) or `F` (failed). If your printer doesn't advertise IPP reliably, optionally set its fixed address **before** starting:
+The registry hostname is already in `registry-url`, so `remote-image` contains only the repository and tag. Use `:latest` for the latest build from `main` or `:sha-<full commit SHA>` to pin a build.
+
+Wait for `S` (stopped) before starting. `E` means the image is still downloading or extracting. For `F` (failed), check `/log/print where topics~"container"`, DNS, outbound HTTPS, the router clock and available storage. After a successful pull, restore the previous global settings if other containers use them. If `registry-url` was empty, restore it with `/container/config/set registry-url=""`.
+
+## 4. Configure and start
+
+Inklink discovers printers automatically. If your printer doesn't advertise IPP reliably, optionally set its fixed address **before** starting:
 
 ```routeros
 /container/set [find where name="inklink"] cmd="-printer=192.168.1.40"
@@ -94,14 +81,26 @@ Look for `R` (running). The image runs as UID/GID 65532 and contains no shell. N
 - Visit **http://192.168.1.50:8631/** (the **container** IP, not the gateway). The status API is `/api/status`.
 - Confirm the printer is ready and shared. On an iPhone connected to the same LAN, open a document and choose **Share → Print → Printer**. Select the `(Inklink xxxx)` entry.
 - If the dashboard works but the iPhone can't see the queue, check the bridge port, wireless isolation and UDP 5353 multicast. If the printer is missing, verify its IPP address and port (usually TCP 631). See [printer compatibility](../README.md#check-the-printer-first).
-- After verification, the uploaded `inklink.tar` is not needed for normal starts. Keep a copy off the router for reinstallation. You can turn off container logging with `/container/set [find where name="inklink"] logging=no`.
+- After verification, you can turn off container logging with `/container/set [find where name="inklink"] logging=no`.
 
 Inklink uses plain HTTP and IPP. Do not expose TCP 8631 to the internet or guest networks. By default the dashboard is accessible to the selected subnet. Manual dashboard preferences are in memory unless `-state` points to a writable mounted directory. Fixed `-printer` arguments are kept by RouterOS across restarts.
 
 ## Upgrade or roll back
 
-1. Download the new image to a **different** archive name, e.g. `inklink-next.tar`. Record the current interface, arguments and mounts. Back up any external state separately.
-2. Import it under a new name and root directory with `start-on-boot=no`. Use the same LAN interface and arguments. Wait for extraction to complete.
-3. When no jobs are active, stop the old container and wait for `S` before starting the new one. Check the dashboard and print a test page.
-4. If verification fails, stop the new container, wait for `S` and restart the old one. Otherwise disable the old container's `start-on-boot` and enable it for the new container. Do not leave both enabled on the same interface.
-5. Keep the stopped container until rollback is no longer needed. Removing a RouterOS container can delete its root directory. When migrating from CUPS, separately back up printer configuration and driver files before removing it.
+Restarting the container does **not** fetch a newer image. For a registry installation, note the current working [image tag](../README.md#container-publishing) for rollback and back up any external state. Select GHCR again as in step 3. When no jobs are active, stop Inklink:
+
+```routeros
+/container/stop [find where name="inklink"]
+/container/print where name="inklink"
+```
+
+Wait for `S`, then pull and extract the new image on the router:
+
+```routeros
+/container/repull [find where name="inklink"] remote-image=maksymbilenko/inklink:latest
+/container/print where name="inklink"
+```
+
+Once the container returns to `S`, restore any previous registry settings, run `/container/start [find where name="inklink"]` and repeat step 5. To roll back, repeat the same procedure with the previous `:sha-<full commit SHA>` instead of `:latest`.
+
+**Migrating an existing file-based installation?** Keep the old container for rollback. Follow step 3 with a different name, a new root directory, the existing virtual interface and `start-on-boot=no`. Reapply the old arguments and mounts. Stop the old container before starting the new one. After a successful test, disable autostart on the old container and enable it on the new one. If verification fails, stop the new container and restart the old one.

@@ -29,15 +29,16 @@ There is no PDF renderer, resampling, color conversion, or conversion to PCL/Pos
 
 Put Inklink and the iPhone on the same trusted IPv4 subnet. Allow UDP 5353 multicast and TCP 8631 on that LAN only. Inklink needs to reach the printer's IPP port (usually TCP 631). Wi-Fi client isolation and multicast filtering can block discovery.
 
-For MikroTik, follow the [RouterOS installation and upgrade guide](docs/routeros.md). The following commands are for **Linux Docker**.
+### MikroTik RouterOS
+
+RouterOS can pull the public image directly from GHCR. Set `registry-url=https://ghcr.io` and use `remote-image=maksymbilenko/inklink:latest`. No workstation download or file transfer is required. The registry setting is **router-wide**; follow the [RouterOS installation and upgrade guide](docs/routeros.md) for network setup, registry settings and updates.
 
 ### Linux Docker
 
 Find your LAN interface with `ip -br -4 addr`. Replace `br-lan` below with its name, for example `eth0`. Do not choose the WAN or a Docker virtual bridge.
 
 ```sh
-docker pull ghcr.io/maksymbilenko/inklink:latest
-docker run -d --name inklink --restart unless-stopped \
+docker run -d --pull=always --name inklink --restart unless-stopped \
   --network host --read-only --cap-drop ALL \
   --security-opt no-new-privileges \
   ghcr.io/maksymbilenko/inklink:latest -iface br-lan
@@ -46,7 +47,7 @@ docker logs inklink
 
 Open `http://<LAN-IP>:8631/` using the address in the logs. [Print your first page](#connect-and-print). The example needs no writable storage. Add `-printer 192.168.1.40` after the interface to always check a fixed printer in addition to discovery. See [configuration](#configuration) for access controls and persistent settings.
 
-To update, pull the new image, run `docker stop inklink && docker rm inklink`, then repeat `docker run` with the same options and volume. Without `-state`, manual preferences are lost on restart.
+To update, run `docker stop inklink && docker rm inklink`, then repeat `docker run` with the same options and volume. `--pull=always` checks GHCR for the latest image when creating the container. Without `-state`, manual preferences are lost on restart.
 
 The runtime user is **65532:65532**. No privileged mode or USB access is required. Ordinary Docker port publishing on a NAT bridge doesn't carry Bonjour. On platforms without Linux host networking, give the container its own LAN address using macvlan or a bridged virtual Ethernet interface, and select the interface name **inside** the container (often `eth0`).
 
@@ -64,16 +65,7 @@ make build ARCH=arm64      # or ARCH=amd64, or ARCH=arm GOARM=7
 
 ### Build from source
 
-From the cloned repository run `docker build -t inklink:local .` and use `inklink:local` instead of the GHCR image in the run command above. To build for an ARM64 Linux router and transfer only the final image:
-
-```sh
-# On the build machine (use linux/arm/v7 for 32-bit ARMv7 or linux/amd64 for x86-64)
-docker buildx build --platform linux/arm64 --load -t inklink:local .
-docker save inklink:local | gzip > inklink.tar.gz
-# Copy the archive to the router, then on the router:
-docker load -i inklink.tar.gz
-# Run the docker run command above; no build tools needed on the router.
-```
+To test a source change on Linux, run `docker build -t inklink:local .` from the cloned repository. In the [Linux Docker](#linux-docker) command, omit `--pull=always` and use `inklink:local` instead of the GHCR image.
 
 ## Connect and print
 
@@ -130,7 +122,7 @@ After checks pass, GitHub Actions uses its built-in `GITHUB_TOKEN` to publish a 
 
 For a reproducible installation, use a specific image digest instead of `latest`. Inspect the platforms and digest with `docker buildx imagetools inspect ghcr.io/maksymbilenko/inklink:latest`.
 
-**First publication:** GitHub may create the package as private even for a public repository. To allow anonymous pulls, the package owner must select **Package settings → Change visibility → Public**. Otherwise use `docker login ghcr.io` or `podman login ghcr.io` with a GitHub account that has package access and a classic personal access token with `read:packages`. Never include the token in an image, router command or repository file.
+The Inklink package is public. No GitHub credentials are required to install or update it.
 
 ## Development checks
 
