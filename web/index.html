@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Inklink · AirPrint bridge</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="print" viewBox="0 0 24 24">
+          <path
+            d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6zM17.5 11h.5"
+          />
+        </symbol>
+        <symbol id="plus" viewBox="0 0 24 24">
+          <path d="M12 5v14M5 12h14" />
+        </symbol>
+        <symbol id="reload" viewBox="0 0 24 24">
+          <path
+            d="M4 10a8.2 8.2 0 0 1 14-4l2 2m0-5v5h-5m5 6a8.2 8.2 0 0 1-14 4l-2-2m0 5v-5h5"
+          />
+        </symbol>
+        <symbol id="history" viewBox="0 0 24 24">
+          <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2" />
+        </symbol>
+        <symbol id="phone" viewBox="0 0 24 24">
+          <rect x="6" y="2" width="12" height="20" rx="3" />
+          <path d="M11 18.5h2" />
+        </symbol>
+        <symbol id="trash" viewBox="0 0 24 24">
+          <path d="M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7" />
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <span
+            ><svg><use href="#print" /></svg></span
+          >Inklink
+        </div>
+        <div id="connection" role="status">Connecting…</div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <h1>Printers</h1>
+          <p id="summary">Checking your local network…</p>
+        </div>
+        <div class="actions">
+          <button id="scan">
+            <svg><use href="#reload" /></svg><span>Rescan</span>
+          </button>
+          <button class="primary" id="add">
+            <svg><use href="#plus" /></svg>Add printer
+          </button>
+        </div>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <section id="empty" class="panel" hidden>
+        <img src="/printer.svg" width="280" height="154" alt="" />
+        <h2>No printers found yet</h2>
+        <p id="hint">
+          Turn on your printer and connect it to the same network. IPP printers
+          will appear here automatically.
+        </p>
+        <button class="link" id="manual">Enter a printer address →</button>
+      </section>
+      <section id="printers" aria-label="Network printers"></section>
+      <div class="grid">
+        <section class="panel info">
+          <h2>
+            <svg><use href="#history" /></svg>Recent activity
+          </h2>
+          <div id="recent"></div>
+        </section>
+        <section class="panel info">
+          <h2>
+            <svg><use href="#phone" /></svg>Print from your iPhone
+          </h2>
+          <ol>
+            <li>Join the same Wi-Fi network as the bridge.</li>
+            <li>Open your document and tap <b>Share → Print</b>.</li>
+            <li>Choose an <b>Inklink</b> printer and tap <b>Print</b>.</li>
+          </ol>
+        </section>
+      </div>
+      <footer><span id="network"></span><span id="policy"></span></footer>
+    </main>
+    <dialog id="dialog">
+      <form id="form">
+        <h2>Add printer</h2>
+        <p>
+          Use an IPP printer that accepts PDF, Apple Raster or compatible PWG
+          Raster. No printer driver is needed.
+        </p>
+        <label for="address">Printer address</label>
+        <input
+          required
+          maxlength="512"
+          id="address"
+          placeholder="192.168.1.40"
+          spellcheck="false"
+          autocapitalize="none"
+          autocomplete="off"
+        />
+        <small
+          >Defaults to port 631 and /ipp/print. For a different queue use
+          ipp://192.168.1.40:631/ipp/office.</small
+        >
+        <p id="formError" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="cancel">Cancel</button
+          ><button class="primary">Add printer</button>
+        </div>
+      </form>
+    </dialog>
+    <template id="card">
+      <article class="panel printer">
+        <div class="device">
+          <div class="icon">
+            <svg><use href="#print" /></svg>
+          </div>
+          <div class="details">
+            <h2></h2>
+            <code></code>
+          </div>
+        </div>
+        <div class="status"></div>
+        <p class="features"></p>
+        <div class="controls">
+          <button
+            class="remove"
+            title="Remove printer"
+            aria-label="Remove printer"
+          >
+            <svg><use href="#trash" /></svg></button
+          ><button class="toggle"></button>
+        </div>
+        <section class="readings" hidden>
+          <p class="advisory" hidden></p>
+          <div class="meters">
+            <section>
+              <h3>Loaded paper</h3>
+              <div class="paper"></div>
+            </section>
+            <section>
+              <h3>Ink &amp; supplies</h3>
+              <div class="supplies"></div>
+            </section>
+          </div>
+          <div class="specs">
+            <details>
+              <summary>Printer details</summary>
+              <dl></dl>
+            </details>
+            <time></time>
+          </div>
+        </section>
+      </article>
+    </template>
+  </body>
+</html>

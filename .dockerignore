@@ -1,0 +1,7 @@
+*
+!*.go
+!go.mod
+!go.sum
+!web/
+!web/**
+!THIRD_PARTY_NOTICES
